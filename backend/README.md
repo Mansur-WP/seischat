@@ -28,8 +28,10 @@ python -m pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-`.env` is local-only and is ignored by Git. Set `DATABASE_URL` to a
-PostgreSQL database you own locally. `FRONTEND_ORIGIN` must exactly match the
+`.env` is local-only and is ignored by Git. Set `DATABASE_URL` to the pooled
+PostgreSQL URL used by the application and `DATABASE_URL_UNPOOLED` to the
+direct URL used by Alembic. For local PostgreSQL, both values may be identical.
+`FRONTEND_ORIGIN` must exactly match the
 browser origin, which is `http://localhost:5173` for the current Vite setup.
 Local development uses `CSRF_SECURE=false`; production must use HTTPS and set
 `CSRF_SECURE=true`.
@@ -76,8 +78,9 @@ To undo the latest applied revision:
 alembic downgrade -1
 ```
 
-`migrations/env.py` loads the same `DATABASE_URL` setting as the application
-and imports all models before reading `Base.metadata`.
+`migrations/env.py` prefers `DATABASE_URL_UNPOOLED` for schema changes, falls
+back to a direct form of `DATABASE_URL` for older local setups, and imports all
+models before reading `Base.metadata`.
 
 ## Authentication and CSRF
 
