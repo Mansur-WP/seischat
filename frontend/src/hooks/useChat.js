@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { createMessageSender } from "./chatMessageSender";
 
 const DEFAULT_API_BASE_URL = "http://localhost:8000";
 
@@ -77,15 +78,23 @@ function mergeMessages(existingMessages, incomingMessages) {
   );
 }
 
-function useChat() {
-  const socketRef = useRef(null);
+function useChat({ currentUserId, currentUsername } = {}) {
   const [messages, setMessages] = useState([]);
   const [onlineUsers, setOnlineUsers] = useState([]);
-  const [isConnected, setIsConnected] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState("connecting");
   const [typingUser, setTypingUser] = useState(null);
   const [error, setError] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
   const typingTimerRef = useRef(null);
+  const [messageSender] = useState(() =>
+    createMessageSender({
+      identity: { id: currentUserId, username: currentUsername },
+    }),
+  );
+
+  useEffect(() => {
+    messageSender.setIdentity({ id: currentUserId, username: currentUsername });
+  }, [currentUserId, currentUsername, messageSender]);
 
   const fetchMessages = useCallback(async ({ cursor, limit, signal } = {}) => {
     const query = new URLSearchParams();
@@ -106,7 +115,7 @@ function useChat() {
     setNextCursor(result.next_cursor ?? null);
     setError(null);
     return result;
-  }, []);
+  }, [setError, setMessages, setNextCursor]);
 
   const deleteMessage = useCallback(async (messageOrId) => {
     const messageId =
@@ -130,7 +139,7 @@ function useChat() {
       setError(getErrorMessage(err));
       return false;
     }
-  }, []);
+  }, [setError, setMessages]);
 
   useEffect(() => {
     let isDisposed = false;
@@ -149,6 +158,7 @@ function useChat() {
 
       const { event: eventName, payload } = messageEvent;
       if (eventName === "new_message" && payload?.id) {
+        messageSender.handleNewMessage(payload);
         setMessages((currentMessages) =>
           currentMessages.some((message) => message.id === payload.id)
             ? currentMessages
@@ -179,7 +189,9 @@ function useChat() {
           }, 3000);
         }
       } else if (eventName === "error") {
-        setError(payload?.message ?? "The chat server reported an error.");
+        if (!messageSender.handleServerError()) {
+          setError("The chat service could not complete that request.");
+        }
       }
     }
 
@@ -189,11 +201,11 @@ function useChat() {
       if (isDisposed) return;
 
       socket = new WebSocket(url);
-      socketRef.current = socket;
+      messageSender.setSocket(socket);
 
       socket.onopen = () => {
         if (isDisposed) return;
-        setIsConnected(true);
+        setConnectionStatus("connected");
         // Only clear connection error, do not wipe out message history load error
         setError((prev) =>
           prev === "Unable to connect to the chat server." ? null : prev,
@@ -202,17 +214,20 @@ function useChat() {
 
       socket.onclose = (event) => {
         if (isDisposed) return;
-        setIsConnected(false);
-        if (socketRef.current === socket) socketRef.current = null;
+        messageSender.handleDisconnect();
+        messageSender.setSocket(null);
         // Do not auto-reconnect on auth rejection (1008)
         if (event.code !== 1008 && !isDisposed) {
+          setConnectionStatus("reconnecting");
           reconnectTimeout = window.setTimeout(connectSocket, 2000);
+        } else {
+          setConnectionStatus("failed");
         }
       };
 
       socket.onerror = () => {
         if (isDisposed) return;
-        setIsConnected(false);
+        setConnectionStatus("reconnecting");
         setError("Unable to connect to the chat server.");
       };
 
@@ -249,38 +264,22 @@ function useChat() {
         socket.onmessage = null;
         socket.close();
       }
-      if (socketRef.current === socket) socketRef.current = null;
+      messageSender.setSocket(null);
       window.clearTimeout(typingTimerRef.current);
     };
-  }, [fetchMessages]);
+  }, [fetchMessages, messageSender]);
 
-  const sendMessage = useCallback((content) => {
-    const trimmedContent = content.trim();
-    if (!trimmedContent) return;
-
-    const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      setError("Message not sent: chat is disconnected.");
-      return;
-    }
-
-    try {
-      socket.send(
-        JSON.stringify({
-          event: "send_message",
-          payload: { content: trimmedContent },
-        }),
-      );
-      setError(null);
-    } catch (sendError) {
-      setError(getErrorMessage(sendError));
-    }
-  }, []);
+  const sendMessage = useCallback(async (content) => {
+    const result = await messageSender.send(content);
+    if (result.ok) setError(null);
+    return result;
+  }, [messageSender, setError]);
 
   return {
     messages,
     onlineUsers,
-    isConnected,
+    isConnected: connectionStatus === "connected",
+    connectionStatus,
     typingUser,
     error,
     nextCursor,

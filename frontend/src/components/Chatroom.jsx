@@ -19,13 +19,14 @@ function Chatroom() {
     error,
     sendMessage,
     deleteMessage,
-  } = useChat();
+    connectionStatus,
+  } = useChat({ currentUserId: user?.id, currentUsername: user?.username });
   const [replyState, setReplyState] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedPeer, setSelectedPeer] = useState(null);
 
   return (
-    <div className="relative flex h-screen w-full bg-zinc-950 font-sans text-zinc-300">
+    <div className="relative flex h-dvh w-full bg-zinc-950 font-sans text-zinc-300">
       {isSidebarOpen && (
         <button
           type="button"
@@ -99,7 +100,14 @@ function Chatroom() {
                   : "bg-zinc-600"
               }`}
             />
-            <span>{isConnected ? "Connected" : "Disconnected"}</span>
+            <span>
+              {{
+                connected: "Connected",
+                connecting: "Connecting…",
+                reconnecting: "Reconnecting…",
+                failed: "Connection unavailable",
+              }[connectionStatus] ?? "Disconnected"}
+            </span>
             <button
               type="button"
               onClick={() => logout()}
@@ -133,6 +141,7 @@ function Chatroom() {
         />
         <MessageComposer
           sendMessage={sendMessage}
+          connectionStatus={connectionStatus}
           replyState={replyState}
           clearReply={() => setReplyState(null)}
         />
