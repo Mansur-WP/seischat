@@ -12,9 +12,12 @@ function Register() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [errors, setErrors] = useState({})
   const [notice, setNotice] = useState('')
+  const [isUsernameFocused, setIsUsernameFocused] = useState(false)
+  const [hasRegistered, setHasRegistered] = useState(false)
 
   async function handleSubmit(event) {
     event.preventDefault()
+    if (hasRegistered) return
 
     const nextErrors = {}
     if (!username.trim()) {
@@ -36,6 +39,8 @@ function Register() {
     if (Object.keys(nextErrors).length === 0) {
       try {
         await register(username, password)
+        setHasRegistered(true)
+        await new Promise((resolve) => window.setTimeout(resolve, 650))
         navigate('/login', {
           replace: true,
           state: { notice: 'Account created. Please sign in.' },
@@ -45,6 +50,25 @@ function Register() {
       }
     }
   }
+
+  const mascotState = isSubmitting
+    ? 'thinking'
+    : hasRegistered
+      ? 'celebrating'
+      : error
+        ? 'concerned'
+        : isUsernameFocused
+          ? 'attentive'
+          : 'greeting'
+  const mascotMessage = isSubmitting
+    ? 'Creating your place in SeisChat…'
+    : hasRegistered
+      ? 'Welcome to SeisChat!'
+      : error
+        ? 'Something needs another look. Your details are still here.'
+        : isUsernameFocused
+          ? 'Your SeisChat journey starts here!'
+          : 'Let’s get you connected!'
 
   return (
     <AuthLayout
@@ -63,6 +87,9 @@ function Register() {
           </Link>
         </>
       }
+      mascotMessage={mascotMessage}
+      mascotState={mascotState}
+      mascotTone={error ? 'concerned' : hasRegistered ? 'success' : 'friendly'}
       title="Join SeisChat"
     >
       <form className="space-y-5" noValidate onSubmit={handleSubmit}>
@@ -82,12 +109,14 @@ function Register() {
             className="w-full rounded-lg border border-slate-700 bg-[#0d141c] px-4 py-3 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 hover:border-slate-600 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20"
             id="register-username"
             name="username"
+            onBlur={() => setIsUsernameFocused(false)}
             onChange={(event) => {
               setUsername(event.target.value)
               setErrors((current) => ({ ...current, username: '' }))
               setNotice('')
               clearError()
             }}
+            onFocus={() => setIsUsernameFocused(true)}
             placeholder="Choose a username"
             required
             type="text"
@@ -153,7 +182,7 @@ function Register() {
 
         <button
           className="w-full rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111923] active:bg-blue-800"
-          disabled={isSubmitting}
+          disabled={isSubmitting || hasRegistered}
           type="submit"
         >
           {isSubmitting ? 'Creating account…' : 'Create account'}

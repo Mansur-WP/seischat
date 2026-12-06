@@ -80,6 +80,7 @@ function mergeMessages(existingMessages, incomingMessages) {
 
 function useChat({ currentUserId, currentUsername } = {}) {
   const [messages, setMessages] = useState([]);
+  const [historyStatus, setHistoryStatus] = useState("loading");
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [connectionStatus, setConnectionStatus] = useState("connecting");
   const [typingUser, setTypingUser] = useState(null);
@@ -239,7 +240,10 @@ function useChat({ currentUserId, currentUsername } = {}) {
     Promise.resolve()
       .then(() => {
         if (!controller.signal.aborted) {
-          return fetchMessages({ signal: controller.signal });
+          return fetchMessages({ signal: controller.signal }).then((result) => {
+            if (!isDisposed) setHistoryStatus("loaded");
+            return result;
+          });
         }
         return null;
       })
@@ -250,6 +254,7 @@ function useChat({ currentUserId, currentUsername } = {}) {
         ) {
           return;
         }
+        setHistoryStatus("failed");
         setError(getErrorMessage(historyError));
       });
 
@@ -277,6 +282,7 @@ function useChat({ currentUserId, currentUsername } = {}) {
 
   return {
     messages,
+    historyStatus,
     onlineUsers,
     isConnected: connectionStatus === "connected",
     connectionStatus,
