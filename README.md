@@ -80,7 +80,10 @@ cd seischat
 cp .env.example .env
 ```
 
-Do not commit `.env`. Replace every placeholder with local development values. The `DATABASE_URL` must point to a PostgreSQL database.
+Do not commit `.env`. Replace every placeholder with local development values.
+`DATABASE_URL` is the pooled application connection and
+`DATABASE_URL_UNPOOLED` is the direct Alembic migration connection. They may be
+identical for local PostgreSQL.
 
 ### Run the backend
 
@@ -122,6 +125,7 @@ Use `npm run build` to create a production build. The Vite development server po
 Copy `.env.example` to `.env` and set:
 
 - `DATABASE_URL`: PostgreSQL connection URL.
+- `DATABASE_URL_UNPOOLED`: direct PostgreSQL URL for Alembic migrations.
 - `SESSION_TTL_MINUTES`: session lifetime in minutes.
 - `FRONTEND_ORIGIN`: allowed frontend origin for local development and CORS.
 - `CSRF_SECURE`: set `true` when serving over HTTPS.

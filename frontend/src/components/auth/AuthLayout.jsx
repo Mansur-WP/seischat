@@ -1,7 +1,16 @@
 import { Link } from 'react-router-dom'
 import seisChatLogo from '../../assets/seis-chat-logo.png'
+import SeizyMascot from '../mascot/SeizyMascot.jsx'
 
-function AuthLayout({ children, description, footer, title }) {
+function AuthLayout({
+  children,
+  description,
+  footer,
+  mascotMessage,
+  mascotState = 'greeting',
+  mascotTone = 'friendly',
+  title,
+}) {
   return (
     <main className="flex min-h-dvh items-center justify-center bg-[#0b1118] px-4 py-8 text-slate-100 sm:px-6 sm:py-12 lg:px-8">
       <div className="grid w-full max-w-5xl overflow-hidden rounded-2xl border border-slate-700/70 bg-[#111923] shadow-xl shadow-black/20 md:grid-cols-[0.92fr_1.08fr]">
@@ -22,18 +31,27 @@ function AuthLayout({ children, description, footer, title }) {
               </span>
             </Link>
 
-            <div className="mt-10 md:mt-24">
+            <div className="mt-6 md:mt-12">
               <p className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-300">
                 Conversation, made clear
               </p>
-              <h1 className="mt-4 max-w-md text-3xl font-semibold leading-tight tracking-[-0.035em] text-white sm:text-4xl">
+              <h1 className="mt-3 max-w-md text-2xl font-semibold leading-tight tracking-[-0.035em] text-white sm:text-3xl lg:text-4xl">
                 A quieter space for better conversations.
               </h1>
-              <p className="mt-5 max-w-sm text-sm leading-6 text-slate-300">
+              <p className="mt-4 hidden max-w-sm text-sm leading-6 text-slate-300 md:block">
                 Bring your team together in one thoughtful space to share ideas
                 and keep in touch.
               </p>
             </div>
+
+            <SeizyMascot
+              className="mt-5 items-center md:mt-8 md:flex-col md:items-start lg:flex-row lg:items-center"
+              message={mascotMessage}
+              messageId="auth-seizy-message"
+              messageTone={mascotTone}
+              size="large"
+              state={mascotState}
+            />
           </div>
 
           <div className="mt-10 hidden border-t border-slate-700/80 pt-5 text-xs tracking-wide text-slate-400 md:block">

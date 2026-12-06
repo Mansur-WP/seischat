@@ -10,6 +10,7 @@ function Login() {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [errors, setErrors] = useState({})
+  const [isUsernameFocused, setIsUsernameFocused] = useState(false)
   const [notice, setNotice] = useState(
     location.state?.sessionExpired
       ? 'Your session expired. Please sign in again.'
@@ -34,11 +35,27 @@ function Login() {
     if (Object.keys(nextErrors).length === 0) {
       try {
         await login(username, password)
+        window.sessionStorage?.setItem('seischat_login_celebration', 'true')
       } catch {
         // The auth context exposes the request error for display below.
       }
     }
   }
+
+  const mascotState = isSubmitting
+    ? 'thinking'
+    : error
+      ? 'concerned'
+      : isUsernameFocused
+        ? 'attentive'
+        : 'greeting'
+  const mascotMessage = isSubmitting
+    ? 'Just a moment, connecting you…'
+    : error
+      ? 'That didn’t work, but we can try again.'
+      : isUsernameFocused
+        ? 'Good to see you again!'
+        : 'Welcome back! Your conversations are waiting.'
 
   return (
     <AuthLayout
@@ -57,6 +74,9 @@ function Login() {
           </Link>
         </>
       }
+      mascotMessage={mascotMessage}
+      mascotState={mascotState}
+      mascotTone={error ? 'concerned' : 'friendly'}
       title="Sign in"
     >
       <form className="space-y-5" noValidate onSubmit={handleSubmit}>
@@ -76,12 +96,14 @@ function Login() {
             className="w-full rounded-lg border border-slate-700 bg-[#0d141c] px-4 py-3 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 hover:border-slate-600 focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20"
             id="login-username"
             name="username"
+            onBlur={() => setIsUsernameFocused(false)}
             onChange={(event) => {
               setUsername(event.target.value)
               setErrors((current) => ({ ...current, username: '' }))
               setNotice('')
               clearError()
             }}
+            onFocus={() => setIsUsernameFocused(true)}
             placeholder="Your username"
             required
             type="text"

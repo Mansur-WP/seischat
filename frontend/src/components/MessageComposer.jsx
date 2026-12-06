@@ -24,9 +24,19 @@ function getReplyUsername(replyState) {
   return username?.trim().replace(/^@+/, "") || "someone";
 }
 
-function MessageComposer({ sendMessage, replyState, clearReply }) {
+function MessageComposer({
+  sendMessage,
+  connectionStatus,
+  replyState,
+  clearReply,
+}) {
   const [text, setText] = useState("");
+  const [submissionState, setSubmissionState] = useState({
+    status: "idle",
+    message: "",
+  });
   const inputRef = useRef(null);
+  const submissionLockRef = useRef(false);
 
   useEffect(() => {
     if (replyState) inputRef.current?.focus();
@@ -84,37 +94,71 @@ function MessageComposer({ sendMessage, replyState, clearReply }) {
 
   const handleTextChange = (event) => {
     setText(event.target.value);
+    if (submissionState.status !== "sending") {
+      setSubmissionState({ status: "idle", message: "" });
+    }
   };
 
-  const sendCurrentMessage = () => {
-    if (!text.trim()) return;
+  const sendCurrentMessage = async () => {
+    if (
+      submissionLockRef.current ||
+      connectionStatus !== "connected" ||
+      !text.trim()
+    ) {
+      return;
+    }
 
     const replyContent =
       typeof replyState?.content === "string" ? replyState.content : "";
     const content = replyState
       ? `> @${getReplyUsername(replyState)}: \`${replyContent}\`\n\n${text}`
       : text;
-    sendMessage(content);
-    setText("");
-    if (replyState) clearReply();
+    const submittedDraft = text;
+    submissionLockRef.current = true;
+    setSubmissionState({ status: "sending", message: "Sending…" });
+
+    let result;
+    try {
+      result = await sendMessage(content);
+    } catch {
+      result = {
+        ok: false,
+        message: "Message not sent. Your draft is safe—please try again.",
+      };
+    } finally {
+      submissionLockRef.current = false;
+    }
+
+    if (result.ok) {
+      setText((currentText) =>
+        currentText === submittedDraft ? "" : currentText,
+      );
+      if (replyState) clearReply();
+      setSubmissionState({ status: "success", message: "Message sent." });
+      inputRef.current?.focus();
+      return;
+    }
+
+    setSubmissionState({ status: "error", message: result.message });
+    inputRef.current?.focus();
   };
 
   const handleSubmit = (event) => {
     event.preventDefault();
-    sendCurrentMessage();
+    void sendCurrentMessage();
   };
 
   const handleInputKeyDown = (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
-      sendCurrentMessage();
+      void sendCurrentMessage();
     }
   };
 
   return (
     <form
       onSubmit={handleSubmit}
-      className="min-w-0 w-full max-w-full shrink-0 overflow-x-hidden border-t border-zinc-800 bg-zinc-950 px-4 py-4 sm:px-8"
+      className="min-w-0 w-full max-w-full shrink-0 overflow-x-hidden border-t border-zinc-800 bg-zinc-950 px-3 py-3 sm:px-6 sm:py-4 lg:px-8"
     >
       {replyState && (
         <div className="mb-3 flex items-center justify-between gap-3 border-l border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-500">
@@ -134,7 +178,13 @@ function MessageComposer({ sendMessage, replyState, clearReply }) {
       <label htmlFor="chat-message" className="sr-only">
         Type a message
       </label>
-      <div className="flex w-full min-w-0 max-w-full items-end gap-2">
+      <div
+        className={`flex w-full min-w-0 max-w-full items-end gap-2 rounded-2xl border bg-zinc-900/90 p-2 motion-safe:transition-colors ${
+          submissionState.status === "error"
+            ? "border-red-800/80"
+            : "border-zinc-700 focus-within:border-blue-500/80 focus-within:ring-2 focus-within:ring-blue-500/15"
+        }`}
+      >
         <textarea
           ref={inputRef}
           id="chat-message"
@@ -144,30 +194,71 @@ function MessageComposer({ sendMessage, replyState, clearReply }) {
           onKeyDown={handleInputKeyDown}
           placeholder="Type a message..."
           autoComplete="off"
-          className="max-h-[120px] min-h-12 min-w-0 w-full max-w-full flex-1 resize-none overflow-hidden break-words whitespace-pre-wrap rounded-lg border border-zinc-800 bg-zinc-900 px-4 py-3 text-sm text-zinc-100 placeholder-zinc-500 focus:border-zinc-700 focus:outline-none"
+          aria-describedby="composer-status composer-hint"
+          className="max-h-[120px] min-h-11 min-w-0 w-full max-w-full flex-1 resize-none overflow-hidden break-words whitespace-pre-wrap bg-transparent px-2 py-2.5 text-sm leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
         />
-        {text.trim().length > 0 && (
-          <button
-            type="submit"
-            className="shrink-0 rounded-md p-2 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-blue-400 focus:border-zinc-700 focus:outline-none focus:ring-0"
-            aria-label="Send message"
-          >
+        <button
+          type="submit"
+          disabled={
+            connectionStatus !== "connected" ||
+            submissionState.status === "sending" ||
+            !text.trim()
+          }
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white motion-safe:transition-colors hover:bg-blue-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-900 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-600"
+          aria-label={
+            submissionState.status === "sending"
+              ? "Sending message"
+              : "Send message"
+          }
+          aria-busy={submissionState.status === "sending"}
+        >
+          {submissionState.status === "sending" ? (
+            <span
+              aria-hidden="true"
+              className="h-4 w-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin"
+            />
+          ) : (
             <svg
               aria-hidden="true"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.8"
-              className="h-5 w-5 rotate-45"
+              className="h-5 w-5"
             >
               <path
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"
+                d="m4 4 17 8-17 8 3-8-3-8Zm3 8h14"
               />
             </svg>
-          </button>
-        )}
+          )}
+        </button>
+      </div>
+      <div className="mt-2 flex min-h-5 items-start justify-between gap-3 px-1 text-xs">
+        <p
+          id="composer-status"
+          className={
+            submissionState.status === "error"
+              ? "text-red-300"
+              : submissionState.status === "success"
+                ? "text-emerald-400"
+                : "text-zinc-500"
+          }
+          role={submissionState.status === "error" ? "alert" : "status"}
+          aria-live="polite"
+        >
+          {connectionStatus === "reconnecting"
+            ? "Reconnecting… Your draft is safe."
+            : connectionStatus === "connecting"
+              ? "Connecting to chat…"
+              : connectionStatus === "failed"
+                ? "Chat is unavailable. Your draft is safe."
+                : submissionState.message}
+        </p>
+        <p id="composer-hint" className="hidden shrink-0 text-zinc-600 sm:block">
+          Enter to send · Shift + Enter for a new line
+        </p>
       </div>
     </form>
   );

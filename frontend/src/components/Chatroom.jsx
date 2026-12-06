@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import MessageComposer from "./MessageComposer";
 import MessageList from "./MessageList";
 import OnlineUsers from "./OnlineUsers";
 import ProfileModal from "./ProfileModal";
 import useChat from "../hooks/useChat";
 import { useAuth } from "../context/AuthContext";
+import SeizyMascot from "./mascot/SeizyMascot";
+import SeizyPanel from "./mascot/SeizyPanel";
 
 function Chatroom() {
   const { user, logout } = useAuth();
@@ -13,16 +15,80 @@ function Chatroom() {
 
   const {
     messages,
+    historyStatus,
     onlineUsers,
     isConnected,
     typingUser,
     error,
     sendMessage,
     deleteMessage,
-  } = useChat();
+    connectionStatus,
+  } = useChat({ currentUserId: user?.id, currentUsername: user?.username });
   const [replyState, setReplyState] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [selectedPeer, setSelectedPeer] = useState(null);
+  const [isMascotPanelOpen, setIsMascotPanelOpen] = useState(false);
+  const [mascotReaction, setMascotReaction] = useState("idle");
+  const previousConnectionStatusRef = useRef(connectionStatus);
+  const reactionTimerRef = useRef(null);
+
+  const showBriefReaction = useCallback((state, duration = 1600) => {
+    window.clearTimeout(reactionTimerRef.current);
+    setMascotReaction(state);
+    reactionTimerRef.current = window.setTimeout(() => {
+      setMascotReaction("idle");
+    }, duration);
+  }, []);
+
+  const closeMascotPanel = useCallback(() => {
+    setIsMascotPanelOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const previousStatus = previousConnectionStatusRef.current;
+    let restoredReactionTimer = null;
+    if (
+      connectionStatus === "connected" &&
+      ["reconnecting", "failed"].includes(previousStatus)
+    ) {
+      restoredReactionTimer = window.setTimeout(() => {
+        showBriefReaction("happy");
+      }, 0);
+    }
+    previousConnectionStatusRef.current = connectionStatus;
+    return () => window.clearTimeout(restoredReactionTimer);
+  }, [connectionStatus, showBriefReaction]);
+
+  useEffect(() => {
+    let loginReactionTimer = null;
+    if (window.sessionStorage?.getItem("seischat_login_celebration") === "true") {
+      window.sessionStorage.removeItem("seischat_login_celebration");
+      loginReactionTimer = window.setTimeout(() => {
+        showBriefReaction("celebrating", 1800);
+      }, 0);
+    }
+    return () => {
+      window.clearTimeout(loginReactionTimer);
+      window.clearTimeout(reactionTimerRef.current);
+    };
+  }, [showBriefReaction]);
+
+  const handleSendMessage = useCallback(
+    async (content) => {
+      const isFirstMessage = messages.length === 0;
+      const result = await sendMessage(content);
+      if (result.ok && isFirstMessage) showBriefReaction("happy");
+      return result;
+    },
+    [messages.length, sendMessage, showBriefReaction],
+  );
+
+  const connectionMascotState =
+    connectionStatus === "failed"
+      ? "concerned"
+      : ["connecting", "reconnecting"].includes(connectionStatus)
+        ? "thinking"
+        : mascotReaction;
 
   return (
     <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-zinc-950 font-sans text-zinc-300 md:flex-row">
@@ -80,10 +146,28 @@ function Chatroom() {
                 />
               </svg>
             </button>
-            <div className="min-w-0">
+            <div className="relative flex min-w-0 items-center gap-2">
+              <button
+                aria-controls="seizy-panel"
+                aria-expanded={isMascotPanelOpen}
+                aria-label="Open SEIZY companion panel"
+                className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950"
+                onClick={() => setIsMascotPanelOpen((open) => !open)}
+                type="button"
+              >
+                <SeizyMascot alt="" size="small" state={connectionMascotState} />
+              </button>
               <h1 className="truncate text-sm font-semibold tracking-wide text-zinc-200">
                 SeisChat
               </h1>
+              {isMascotPanelOpen ? (
+                <div id="seizy-panel">
+                  <SeizyPanel
+                    connectionStatus={connectionStatus}
+                    onClose={closeMascotPanel}
+                  />
+                </div>
+              ) : null}
             </div>
           </div>
           <div className="flex min-w-0 items-center gap-3 text-xs text-zinc-500">
@@ -99,11 +183,18 @@ function Chatroom() {
                   : "bg-zinc-600"
               }`}
             />
-            <span>{isConnected ? "Connected" : "Disconnected"}</span>
+            <span>
+              {{
+                connected: "Connected",
+                connecting: "Connecting…",
+                reconnecting: "Reconnecting…",
+                failed: "Connection unavailable",
+              }[connectionStatus] ?? "Disconnected"}
+            </span>
             <button
               type="button"
               onClick={() => logout()}
-              className="ml-2 rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors"
+              className="ml-2 md:hidden rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 hover:text-white transition-colors"
             >
               Sign out
             </button>
@@ -121,6 +212,8 @@ function Chatroom() {
 
         <MessageList
           messages={messages}
+          historyStatus={historyStatus}
+          mascotState={connectionMascotState}
           onReply={setReplyState}
           onDelete={deleteMessage}
           currentUserName={currentUserName}
@@ -133,7 +226,8 @@ function Chatroom() {
           }
         />
         <MessageComposer
-          sendMessage={sendMessage}
+          sendMessage={handleSendMessage}
+          connectionStatus={connectionStatus}
           replyState={replyState}
           clearReply={() => setReplyState(null)}
         />

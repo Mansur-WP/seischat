@@ -11,8 +11,10 @@ import app.models
 
 config = context.config
 db_url = get_settings().database_url
-# Use direct connection for migrations when pooled connection is configured
-migration_url = db_url.replace("-pooler.", ".")
+direct_db_url = get_settings().database_url_unpooled
+# Prefer Neon's explicit direct URL for migrations. The hostname fallback keeps
+# existing local setups working, but deployed environments should set both.
+migration_url = direct_db_url or db_url.replace("-pooler.", ".")
 config.set_main_option("sqlalchemy.url", migration_url)
 
 if config.config_file_name is not None:

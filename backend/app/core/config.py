@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://postgres:postgres@localhost:5432/seischat"
     )
+    database_url_unpooled: str | None = None
     app_environment: str = "development"
     frontend_origin: str = "http://localhost:5173"
     session_cookie_name: str = "seischat_session"

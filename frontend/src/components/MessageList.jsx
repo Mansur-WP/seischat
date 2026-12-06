@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import SeizyMascot from "./mascot/SeizyMascot";
 
 function formatTime(timestamp) {
   const date = new Date(timestamp);
@@ -97,6 +98,8 @@ function MessageList({
   currentUserName,
   currentUserHandle,
   currentUserId,
+  historyStatus = "loaded",
+  mascotState = "idle",
 }) {
   const messagesEndRef = useRef(null);
   const [activeMessageId, setActiveMessageId] = useState(null);
@@ -120,18 +123,50 @@ function MessageList({
     (message) => message.id === activeMessageId,
   );
 
-  if (messages.length === 0) {
+  if (historyStatus === "loading") {
+    return (
+      <section
+        aria-busy="true"
+        aria-label="Loading chat history"
+        className="flex min-h-0 flex-grow flex-col items-center justify-center bg-zinc-950 px-4 text-center"
+      >
+        <SeizyMascot size="medium" state="thinking" />
+        <p className="mt-4 text-sm text-zinc-400" role="status">
+          SEIZY is loading the conversation…
+        </p>
+      </section>
+    );
+  }
+
+  if (historyStatus === "failed" && messages.length === 0) {
+    return (
+      <section
+        aria-label="Chat history unavailable"
+        className="flex min-h-0 flex-grow flex-col items-center justify-center bg-zinc-950 px-4 text-center"
+      >
+        <SeizyMascot size="medium" state="concerned" />
+        <p className="mt-4 text-sm font-medium text-zinc-300">
+          The conversation couldn’t be loaded.
+        </p>
+        <p className="mt-1 max-w-sm text-xs leading-5 text-zinc-500">
+          Check your connection and try again in a moment.
+        </p>
+      </section>
+    );
+  }
+
+  if (historyStatus === "loaded" && messages.length === 0) {
     return (
       <section
         aria-label="Chat history"
         className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto bg-zinc-950 px-4 text-zinc-500"
       >
-        <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full border border-zinc-800 bg-zinc-900 text-zinc-600">
-          💬
-        </div>
-        <p className="text-sm">No messages yet</p>
-        <p className="mt-1 text-xs text-zinc-600">
-          Send a message to start the conversation.
+        <SeizyMascot size="large" state={mascotState} />
+        <p className="mt-5 text-base font-semibold text-zinc-200">
+          It’s quiet in here!
+        </p>
+        <p className="mt-2 max-w-md text-sm leading-6 text-zinc-500">
+          Start a conversation. Your first message could make someone’s day.
         </p>
       </section>
     );
