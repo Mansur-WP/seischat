@@ -1,5 +1,29 @@
 import { useEffect, useRef, useState } from "react";
 
+function getReplyUsername(replyState) {
+  const replyTo = replyState?.replyTo;
+  const username = [
+    replyState?.username,
+    replyState?.sender?.username,
+    replyState?.sender,
+    replyState?.author?.username,
+    replyState?.author,
+    replyState?.user?.username,
+    replyState?.user,
+    replyTo?.username,
+    replyTo?.sender?.username,
+    replyTo?.author?.username,
+    replyTo?.user?.username,
+  ].find(
+    (value) =>
+      typeof value === "string" &&
+      value.trim() &&
+      !["undefined", "null"].includes(value.trim().toLowerCase()),
+  );
+
+  return username?.trim().replace(/^@+/, "") || "someone";
+}
+
 function MessageComposer({
   sendMessage,
   connectionStatus,
@@ -23,10 +47,10 @@ function MessageComposer({
     if (!textarea) return;
 
     textarea.style.height = "auto";
-    const nextHeight = Math.min(textarea.scrollHeight, 140);
+    const nextHeight = Math.min(textarea.scrollHeight, 120);
     textarea.style.height = `${nextHeight}px`;
     textarea.style.overflowY =
-      textarea.scrollHeight > 140 ? "auto" : "hidden";
+      textarea.scrollHeight > 120 ? "auto" : "hidden";
   }, [text]);
 
   useEffect(() => {
@@ -84,8 +108,10 @@ function MessageComposer({
       return;
     }
 
+    const replyContent =
+      typeof replyState?.content === "string" ? replyState.content : "";
     const content = replyState
-      ? `> @${replyState.username}: \`${replyState.content}\`\n\n${text}`
+      ? `> @${getReplyUsername(replyState)}: \`${replyContent}\`\n\n${text}`
       : text;
     const submittedDraft = text;
     submissionLockRef.current = true;
@@ -132,12 +158,12 @@ function MessageComposer({
   return (
     <form
       onSubmit={handleSubmit}
-      className="min-w-0 shrink-0 border-t border-zinc-800 bg-zinc-950 px-3 py-3 sm:px-6 sm:py-4 lg:px-8"
+      className="min-w-0 w-full max-w-full shrink-0 overflow-x-hidden border-t border-zinc-800 bg-zinc-950 px-3 py-3 sm:px-6 sm:py-4 lg:px-8"
     >
       {replyState && (
         <div className="mb-3 flex items-center justify-between gap-3 border-l border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-500">
           <p className="min-w-0 truncate">
-            Replying to @{replyState.username}
+            Replying to @{getReplyUsername(replyState)}
           </p>
           <button
             type="button"
@@ -153,7 +179,7 @@ function MessageComposer({
         Type a message
       </label>
       <div
-        className={`flex items-end gap-2 rounded-2xl border bg-zinc-900/90 p-2 motion-safe:transition-colors ${
+        className={`flex w-full min-w-0 max-w-full items-end gap-2 rounded-2xl border bg-zinc-900/90 p-2 motion-safe:transition-colors ${
           submissionState.status === "error"
             ? "border-red-800/80"
             : "border-zinc-700 focus-within:border-blue-500/80 focus-within:ring-2 focus-within:ring-blue-500/15"
@@ -169,7 +195,7 @@ function MessageComposer({
           placeholder="Type a message..."
           autoComplete="off"
           aria-describedby="composer-status composer-hint"
-          className="max-h-[140px] min-h-11 min-w-0 flex-1 resize-none overflow-hidden bg-transparent px-2 py-2.5 text-sm leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
+          className="max-h-[120px] min-h-11 min-w-0 w-full max-w-full flex-1 resize-none overflow-hidden break-words whitespace-pre-wrap bg-transparent px-2 py-2.5 text-sm leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
         />
         <button
           type="submit"

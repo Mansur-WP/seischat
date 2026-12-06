@@ -91,7 +91,7 @@ function Chatroom() {
         : mascotReaction;
 
   return (
-    <div className="relative flex h-dvh w-full bg-zinc-950 font-sans text-zinc-300">
+    <div className="relative flex h-dvh w-full flex-col overflow-hidden bg-zinc-950 font-sans text-zinc-300 md:flex-row">
       {isSidebarOpen && (
         <button
           type="button"
@@ -218,6 +218,7 @@ function Chatroom() {
           onDelete={deleteMessage}
           currentUserName={currentUserName}
           currentUserHandle={currentUserHandle}
+          currentUserId={user?.id}
           onUserClick={(author) =>
             setSelectedPeer(
               typeof author === "string" ? { name: author } : author,
