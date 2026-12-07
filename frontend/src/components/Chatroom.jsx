@@ -22,6 +22,7 @@ function Chatroom() {
     error,
     sendMessage,
     deleteMessage,
+    fetchMessageById,
     connectionStatus,
   } = useChat({ currentUserId: user?.id, currentUsername: user?.username });
   const [replyState, setReplyState] = useState(null);
@@ -74,9 +75,9 @@ function Chatroom() {
   }, [showBriefReaction]);
 
   const handleSendMessage = useCallback(
-    async (content) => {
+    async (content, replyToId) => {
       const isFirstMessage = messages.length === 0;
-      const result = await sendMessage(content);
+      const result = await sendMessage(content, replyToId);
       if (result.ok && isFirstMessage) showBriefReaction("happy");
       return result;
     },
@@ -216,6 +217,7 @@ function Chatroom() {
           mascotState={connectionMascotState}
           onReply={setReplyState}
           onDelete={deleteMessage}
+          onFetchMessage={fetchMessageById}
           currentUserName={currentUserName}
           currentUserHandle={currentUserHandle}
           currentUserId={user?.id}

@@ -68,6 +68,29 @@ test('resolves success only after the server broadcasts the persisted message', 
   assert.equal(result.message.id, 'message-1')
 })
 
+test('sends reply metadata separately from the message content', async () => {
+  const { sender, sent } = createHarness()
+  const resultPromise = sender.send('Only my response', {
+    replyToId: 'original-message',
+  })
+
+  assert.deepEqual(sent, [
+    {
+      event: 'send_message',
+      payload: {
+        content: 'Only my response',
+        reply_to_id: 'original-message',
+      },
+    },
+  ])
+  sender.handleNewMessage({
+    id: 'reply-message',
+    user: { id: 'user-1', username: 'ada' },
+    content: 'Only my response',
+  })
+  assert.equal((await resultPromise).ok, true)
+})
+
 test('ignores another user message with identical content', async () => {
   const { sender } = createHarness({ timeoutMs: 20 })
   const resultPromise = sender.send('Same words')

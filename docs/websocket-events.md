@@ -39,7 +39,8 @@ The server is authoritative for IDs, usernames, timestamps, persistence, authori
 {
   "event": "send_message",
   "payload": {
-    "content": "Hello, everyone!"
+    "content": "Hello, everyone!",
+    "reply_to_id": null
   }
 }
 ```
@@ -47,7 +48,9 @@ The server is authoritative for IDs, usernames, timestamps, persistence, authori
 The client must send non-empty text. The server trims or rejects whitespace according to the agreed validation policy, persists the message, assigns its ID and timestamp, and broadcasts `new_message`. The client must not invent a successful message ID or timestamp.
 
 Invalid input produces an `error` event to the requesting client. Message
-content is trimmed and must contain 1–2000 characters.
+content is trimmed and must contain 1–2000 characters. `reply_to_id` is optional;
+when present, it must reference an existing message. Reply context is never
+embedded in `content`.
 
 ## Server-to-Client: `new_message`
 
@@ -63,7 +66,10 @@ content is trimmed and must contain 1–2000 characters.
     "username": "ada"
   },
   "content": "Hello, everyone!",
-  "created_at": "2026-11-09T22:57:22Z"
+  "created_at": "2026-11-09T22:57:22Z",
+  "reply_to_id": null,
+  "reply_to": null,
+  "mentions": []
 }
 ```
 
@@ -85,6 +91,10 @@ content is trimmed and must contain 1–2000 characters.
 ```
 
 Clients append or reconcile this message using its server ID. The server sends it only after successful persistence.
+`reply_to` contains only the directly referenced message (`id`, `user`,
+`content`, and `created_at`), never a chain of parent replies. `mentions`
+contains only registered usernames recognized in `content`. If the referenced
+message was deleted, `reply_to_id` remains available and `reply_to` is `null`.
 
 ## Server-to-Client: `message_deleted`
 

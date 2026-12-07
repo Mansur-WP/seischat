@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import SeizyMascot from "./mascot/SeizyMascot";
+import {
+  getMessagePresentation,
+  splitValidMentions,
+} from "./messageRendering";
 
 function formatTime(timestamp) {
   const date = new Date(timestamp);
@@ -12,27 +16,16 @@ function formatTime(timestamp) {
   });
 }
 
-function renderMessageContent(content) {
-  const safeContent = typeof content === "string" ? content : "";
-  const mentionPattern = /(^|[^\p{L}\p{N}_-])(@[\p{L}\p{N}_-]+)/gu;
-  const parts = [];
-  let cursor = 0;
-
-  for (const match of safeContent.matchAll(mentionPattern)) {
-    const mentionStart = match.index + match[1].length;
-    const mention = match[2];
-
-    parts.push(safeContent.slice(cursor, mentionStart));
-    parts.push(
-      <span key={mentionStart} className="font-semibold text-blue-400">
-        {mention}
-      </span>,
-    );
-    cursor = mentionStart + mention.length;
-  }
-
-  parts.push(safeContent.slice(cursor));
-  return parts;
+function renderMessageContent(content, mentions) {
+  return splitValidMentions(content, mentions).map((part, index) =>
+    part.mention ? (
+      <span key={index} className="font-semibold text-blue-300">
+        {part.text}
+      </span>
+    ) : (
+      part.text
+    ),
+  );
 }
 
 function getSenderInfo(message) {
@@ -66,8 +59,8 @@ function getSenderInfo(message) {
 function createReplyState(message) {
   const { username } = getSenderInfo(message);
   return {
+    id: message?.id,
     username,
-    content: typeof message?.content === "string" ? message.content : "",
   };
 }
 
@@ -100,10 +93,15 @@ function MessageList({
   currentUserId,
   historyStatus = "loaded",
   mascotState = "idle",
+  onFetchMessage,
 }) {
   const messagesEndRef = useRef(null);
+  const messageElementsRef = useRef(new Map());
+  const highlightTimeoutRef = useRef(null);
   const [activeMessageId, setActiveMessageId] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
+  const [highlightedMessageId, setHighlightedMessageId] = useState(null);
+  const [pendingNavigationId, setPendingNavigationId] = useState(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -118,6 +116,46 @@ function MessageList({
     window.addEventListener("click", closeContextMenu);
     return () => window.removeEventListener("click", closeContextMenu);
   }, []);
+
+  useEffect(
+    () => () => window.clearTimeout(highlightTimeoutRef.current),
+    [],
+  );
+
+  const highlightMessage = (messageId) => {
+    setHighlightedMessageId(messageId);
+    window.clearTimeout(highlightTimeoutRef.current);
+    highlightTimeoutRef.current = window.setTimeout(
+      () => setHighlightedMessageId(null),
+      1800,
+    );
+  };
+
+  const navigateToMessage = async (messageId) => {
+    const targetId = String(messageId);
+    const element = messageElementsRef.current.get(targetId);
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.focus({ preventScroll: true });
+      highlightMessage(targetId);
+      return;
+    }
+
+    setPendingNavigationId(targetId);
+    const fetchedMessage = await onFetchMessage?.(targetId);
+    if (!fetchedMessage) setPendingNavigationId(null);
+  };
+
+  useEffect(() => {
+    if (!pendingNavigationId) return;
+    const element = messageElementsRef.current.get(pendingNavigationId);
+    if (!element) return;
+
+    element.scrollIntoView({ behavior: "smooth", block: "center" });
+    element.focus({ preventScroll: true });
+    highlightMessage(pendingNavigationId);
+    setPendingNavigationId(null);
+  }, [messages, pendingNavigationId]);
 
   const activeMessage = messages.find(
     (message) => message.id === activeMessageId,
@@ -180,7 +218,7 @@ function MessageList({
       <div className="flex min-h-full flex-col justify-end space-y-3 text-sm leading-6">
         {messages.map((message) => {
           const senderInfo = getSenderInfo(message);
-          const { sender, displayName: authorName } = senderInfo;
+          const { sender, username, displayName: authorName } = senderInfo;
           const isCurrentUser = isOwnedMessage(
             message,
             senderInfo,
@@ -190,12 +228,47 @@ function MessageList({
           );
           const authorValue = sender ?? authorName;
           const timestamp = formatTime(message.created_at);
+          const presentation = getMessagePresentation(message);
+          const replyPreview =
+            message.reply_to ??
+            (presentation.legacyReply
+              ? {
+                  user: { username: presentation.legacyReply.username },
+                  content: presentation.legacyReply.content,
+                  legacy: true,
+                }
+              : null);
+          const replyText = replyPreview
+            ? getMessagePresentation(replyPreview).content
+            : "";
+          const replyUsername = replyPreview
+            ? getSenderInfo(replyPreview).username
+            : null;
+          const initials = authorName
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((part) => part[0])
+            .join("")
+            .toUpperCase();
 
           return (
             <article
               key={message.id}
-              className={`group flex py-1 ${
+              ref={(element) => {
+                if (element) {
+                  messageElementsRef.current.set(String(message.id), element);
+                } else {
+                  messageElementsRef.current.delete(String(message.id));
+                }
+              }}
+              tabIndex={-1}
+              className={`group flex scroll-mt-8 py-1 outline-none ${
                 isCurrentUser ? "justify-end" : "justify-start"
+              } ${
+                highlightedMessageId === String(message.id)
+                  ? "[&>div>div]:ring-2 [&>div>div]:ring-blue-400/80 [&>div>div]:bg-blue-950/60"
+                  : ""
               }`}
               onContextMenu={(event) => {
                 event.preventDefault();
@@ -207,35 +280,81 @@ function MessageList({
                 });
               }}
             >
-              <div className="min-w-0 max-w-[85%] sm:max-w-[75%]">
+              <div className="min-w-0 max-w-[92%] sm:max-w-[75%]">
                 <div
-                  className={`min-w-0 rounded-xl border px-3 py-2 ${
+                  className={`min-w-0 rounded-xl border px-3 py-2 motion-safe:transition-colors ${
                     isCurrentUser
                       ? "border-blue-900/40 bg-blue-950/30"
                       : "border-zinc-800 bg-zinc-900"
                   }`}
                 >
-                  <div className="mb-1 flex items-center justify-between gap-5 text-xs">
-                    {isCurrentUser ? (
-                      <span className="font-medium text-zinc-400">You</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onUserClick(authorValue)}
-                        className="min-w-0 truncate font-medium text-blue-500 hover:text-blue-400 hover:underline focus:outline-none focus-visible:underline"
-                      >
-                        {authorName}
-                      </button>
-                    )}
+                  <div className="mb-2 flex min-w-0 items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-[10px] font-semibold text-zinc-300"
+                    >
+                      {initials || "?"}
+                    </span>
+                    <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                      {isCurrentUser ? (
+                        <span className="truncate text-xs font-medium text-zinc-300">
+                          @{username}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onUserClick(authorValue)}
+                          className="min-w-0 truncate text-xs font-medium text-blue-300 hover:text-blue-200 hover:underline focus:outline-none focus-visible:underline"
+                        >
+                          @{username}
+                        </button>
+                      )}
                     <time
                       dateTime={message.created_at}
-                      className="shrink-0 text-zinc-500"
+                      className="ml-auto shrink-0 text-[11px] text-zinc-500"
                     >
                       {timestamp}
                     </time>
+                    </div>
                   </div>
+                  {replyPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (message.reply_to_id && !replyPreview.legacy) {
+                          void navigateToMessage(message.reply_to_id);
+                        }
+                      }}
+                      disabled={!message.reply_to_id || replyPreview.legacy}
+                      aria-label={
+                        replyPreview.legacy
+                          ? `Legacy reply to @${replyUsername}`
+                          : `Jump to message from @${replyUsername}`
+                      }
+                      className={`mb-2 block w-full min-w-0 rounded-r-md border-l-2 border-blue-500/60 bg-zinc-950/60 px-2.5 py-1.5 text-left text-xs ${
+                        message.reply_to_id && !replyPreview.legacy
+                          ? "cursor-pointer hover:bg-zinc-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                          : "cursor-default"
+                      }`}
+                    >
+                      <span className="mb-0.5 block truncate font-medium text-blue-300">
+                        Replying to @{replyUsername}
+                      </span>
+                      <span className="line-clamp-3 break-words text-zinc-400 [overflow-wrap:anywhere]">
+                        “{replyText}”
+                      </span>
+                    </button>
+                  )}
+                  {message.reply_to_id && !message.reply_to && !presentation.legacyReply && (
+                    <div
+                      role="note"
+                      className="mb-2 rounded-r-md border-l-2 border-zinc-700 bg-zinc-950/60 px-2.5 py-1.5 text-xs text-zinc-500"
+                    >
+                      Original message is no longer available.
+                    </div>
+                  )}
                   <p className="break-words whitespace-pre-wrap text-sm text-zinc-200 [overflow-wrap:anywhere]">
-                    {renderMessageContent(message.content)}
+                    {renderMessageContent(presentation.content, message.mentions)}
                   </p>
                 </div>
                 <div
@@ -261,6 +380,11 @@ function MessageList({
                   )}
                 </div>
               </div>
+              {highlightedMessageId === String(message.id) && (
+                <span className="sr-only" role="status">
+                  Original message
+                </span>
+              )}
             </article>
           );
         })}

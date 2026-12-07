@@ -36,6 +36,13 @@ class LoginResponse(UserEnvelope):
     token: str | None = None
 
 
+class MessageReplyPreview(BaseModel):
+    id: UUID
+    user: UserResponse
+    content: str
+    created_at: datetime
+
+
 class MessageResponse(BaseModel):
     model_config = {"from_attributes": True}
 
@@ -43,6 +50,9 @@ class MessageResponse(BaseModel):
     user: UserResponse
     content: str
     created_at: datetime
+    reply_to_id: UUID | None
+    reply_to: MessageReplyPreview | None
+    mentions: list[str]
 
 
 class MessagesResponse(BaseModel):
