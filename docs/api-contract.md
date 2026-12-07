@@ -141,7 +141,10 @@ Results use stable chronological ordering and return an opaque `next_cursor` whe
         "username": "ada"
       },
       "content": "Hello, everyone!",
-      "created_at": "2026-11-09T22:57:22Z"
+      "created_at": "2026-11-09T22:57:22Z",
+      "reply_to_id": null,
+      "reply_to": null,
+      "mentions": []
     }
   ],
   "next_cursor": "opaque-cursor-or-null"
@@ -151,6 +154,23 @@ Results use stable chronological ordering and return an opaque `next_cursor` whe
 Authentication is required. History includes messages created before the requesting user registered.
 
 Possible errors: `401 unauthenticated`, `500 internal_error`.
+
+Each message includes an optional `reply_to_id`, a one-level `reply_to` preview
+when the referenced message is still available, and `mentions` containing only
+registered usernames recognized in the text. Reply references remain after the
+original message is hard-deleted; in that case `reply_to_id` is retained and
+`reply_to` is `null`.
+
+## `GET /api/messages/{message_id}`
+
+**Purpose:** Retrieve one message for reply navigation when it is outside the
+currently loaded history.
+
+**Response: `200 OK`** Uses the same message shape as `GET /api/messages`.
+
+Authentication is required.
+
+Possible errors: `401 unauthenticated`, `404 message_not_found`.
 
 ## `DELETE /api/messages/{message_id}`
 

@@ -78,6 +78,16 @@ function mergeMessages(existingMessages, incomingMessages) {
   );
 }
 
+function removeDeletedMessage(messages, messageId) {
+  return messages
+    .filter((message) => message.id !== messageId)
+    .map((message) =>
+      message.reply_to_id === messageId && message.reply_to
+        ? { ...message, reply_to: null }
+        : message,
+    );
+}
+
 function useChat({ currentUserId, currentUsername } = {}) {
   const [messages, setMessages] = useState([]);
   const [historyStatus, setHistoryStatus] = useState("loading");
@@ -132,7 +142,7 @@ function useChat({ currentUserId, currentUsername } = {}) {
       });
 
       setMessages((currentMessages) =>
-        currentMessages.filter((message) => message.id !== messageId),
+        removeDeletedMessage(currentMessages, messageId),
       );
       setError(null);
       return true;
@@ -141,6 +151,34 @@ function useChat({ currentUserId, currentUsername } = {}) {
       return false;
     }
   }, [setError, setMessages]);
+
+  const fetchMessageById = useCallback(async (messageId) => {
+    try {
+      const message = await apiClient.request(
+        `/api/messages/${encodeURIComponent(messageId)}`,
+      );
+      if (!message?.id) {
+        throw new Error("The requested message response has an invalid format.");
+      }
+      setMessages((currentMessages) => mergeMessages(currentMessages, [message]));
+      setError(null);
+      return message;
+    } catch (requestError) {
+      if (requestError?.status === 404) {
+        setMessages((currentMessages) =>
+          currentMessages.map((currentMessage) =>
+            currentMessage.reply_to_id === messageId
+              ? { ...currentMessage, reply_to: null }
+              : currentMessage,
+          ),
+        );
+        setError(null);
+        return null;
+      }
+      setError(getErrorMessage(requestError));
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     let isDisposed = false;
@@ -167,9 +205,7 @@ function useChat({ currentUserId, currentUsername } = {}) {
         );
       } else if (eventName === "message_deleted" && payload?.message_id) {
         setMessages((currentMessages) =>
-          currentMessages.filter(
-            (message) => message.id !== payload.message_id,
-          ),
+          removeDeletedMessage(currentMessages, payload.message_id),
         );
       } else if (eventName === "online_users" && Array.isArray(payload?.users)) {
         setOnlineUsers(payload.users);
@@ -274,8 +310,8 @@ function useChat({ currentUserId, currentUsername } = {}) {
     };
   }, [fetchMessages, messageSender]);
 
-  const sendMessage = useCallback(async (content) => {
-    const result = await messageSender.send(content);
+  const sendMessage = useCallback(async (content, replyToId) => {
+    const result = await messageSender.send(content, { replyToId });
     if (result.ok) setError(null);
     return result;
   }, [messageSender, setError]);
@@ -291,6 +327,7 @@ function useChat({ currentUserId, currentUsername } = {}) {
     nextCursor,
     fetchMessages,
     deleteMessage,
+    fetchMessageById,
     sendMessage,
   };
 }

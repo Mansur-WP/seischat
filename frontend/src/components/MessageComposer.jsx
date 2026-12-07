@@ -108,18 +108,13 @@ function MessageComposer({
       return;
     }
 
-    const replyContent =
-      typeof replyState?.content === "string" ? replyState.content : "";
-    const content = replyState
-      ? `> @${getReplyUsername(replyState)}: \`${replyContent}\`\n\n${text}`
-      : text;
     const submittedDraft = text;
     submissionLockRef.current = true;
     setSubmissionState({ status: "sending", message: "Sending…" });
 
     let result;
     try {
-      result = await sendMessage(content);
+      result = await sendMessage(text, replyState?.id);
     } catch {
       result = {
         ok: false,

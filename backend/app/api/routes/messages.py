@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_current_user, require_csrf
 from app.database.connection import get_db
 from app.models import Message, User
-from app.schemas import MessageResponse, MessagesResponse, UserResponse
+from app.schemas import MessageResponse, MessagesResponse
+from app.services.message_serialization import serialize_message
 
 router = APIRouter(prefix="/api/messages", tags=["messages"])
 
@@ -28,13 +29,6 @@ def decode_cursor(cursor: str) -> tuple[datetime, UUID]:
         return datetime.fromisoformat(value["created_at"]), UUID(value["id"])
     except (ValueError, KeyError, TypeError, json.JSONDecodeError):
         raise HTTPException(status_code=400, detail="invalid_cursor") from None
-
-
-def message_response(message: Message) -> MessageResponse:
-    user = UserResponse.model_validate(message.user, from_attributes=True)
-    return MessageResponse(
-        id=message.id, user=user, content=message.content, created_at=message.created_at
-    )
 
 
 @router.get("", response_model=MessagesResponse)
@@ -57,9 +51,21 @@ def list_messages(
     has_more = len(messages) > limit
     messages = messages[:limit]
     return MessagesResponse(
-        messages=[message_response(message) for message in messages],
+        messages=[serialize_message(db, message) for message in messages],
         next_cursor=encode_cursor(messages[-1]) if has_more and messages else None,
     )
+
+
+@router.get("/{message_id}", response_model=MessageResponse)
+def get_message(
+    message_id: UUID,
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> MessageResponse:
+    message = db.get(Message, message_id)
+    if not message:
+        raise HTTPException(status_code=404, detail="message_not_found")
+    return serialize_message(db, message)
 
 
 @router.delete("/{message_id}", status_code=204)

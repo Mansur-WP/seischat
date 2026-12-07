@@ -39,7 +39,7 @@ export function createMessageSender({
     return true
   }
 
-  function send(content) {
+  function send(content, { replyToId } = {}) {
     const normalizedContent = normalizeMessageContent(content)
     if (!normalizedContent) {
       return Promise.resolve({
@@ -80,10 +80,12 @@ export function createMessageSender({
       pending = { content: normalizedContent, resolve, timeoutId }
 
       try {
+        const payload = { content: normalizedContent }
+        if (replyToId) payload.reply_to_id = replyToId
         activeSocket.send(
           JSON.stringify({
             event: 'send_message',
-            payload: { content: normalizedContent },
+            payload,
           }),
         )
       } catch {

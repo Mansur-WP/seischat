@@ -3,6 +3,7 @@
 import json
 from collections import defaultdict
 from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect
@@ -14,6 +15,7 @@ from app.core.config import get_settings
 from app.database.connection import SessionLocal
 from app.models import Message, Session as UserSession, User
 from app.security import token_hash
+from app.services.message_serialization import serialize_message
 
 
 class ConnectionManager:
@@ -117,17 +119,31 @@ async def chat_socket(websocket: WebSocket) -> None:
                     "code": "invalid_message", "message": "Message content is invalid."
                 }})
                 continue
+            raw_reply_to_id = incoming.get("payload", {}).get("reply_to_id")
+            reply_to_id = None
+            if raw_reply_to_id is not None:
+                try:
+                    reply_to_id = UUID(str(raw_reply_to_id))
+                except (ValueError, TypeError, AttributeError):
+                    await websocket.send_json({"event": "error", "payload": {
+                        "code": "invalid_reply", "message": "The original message is invalid."
+                    }})
+                    continue
             with SessionLocal() as db:
-                message = Message(user_id=user.id, content=content.strip())
+                if reply_to_id and not db.get(Message, reply_to_id):
+                    await websocket.send_json({"event": "error", "payload": {
+                        "code": "reply_not_found", "message": "The original message is no longer available."
+                    }})
+                    continue
+                message = Message(
+                    user_id=user.id,
+                    content=content.strip(),
+                    reply_to_id=reply_to_id,
+                )
                 db.add(message)
                 db.commit()
                 db.refresh(message)
-                payload = {
-                    "id": str(message.id),
-                    "user": {"id": str(user.id), "username": user.username},
-                    "content": message.content,
-                    "created_at": message.created_at.isoformat(),
-                }
+                payload = serialize_message(db, message).model_dump(mode="json")
             await connection_manager.broadcast("new_message", payload)
     except WebSocketDisconnect:
         pass
